@@ -18,6 +18,18 @@ export function Help() {
             <li>デッキをフォルダにまとめて整理できます</li>
             <li>デッキをフォルダ間で長押しドラッグして移動できます</li>
           </ul>
+
+          <h3 className="text-sm font-bold text-orange-300 mt-3 mb-1">💾 バックアップ／復元（大切）</h3>
+          <div className="mb-2 text-amber-300 bg-amber-950/60 border border-amber-800 rounded px-2 py-1.5 text-xs leading-relaxed">
+            ⚠️ スマホ（iOSなど）は、しばらく（約1週間）開かないと、ブラウザが保存データを自動で消すことがあります。大切なデッキは定期的にバックアップしてください。
+          </div>
+          <ul className="space-y-1 list-disc list-inside text-gray-400">
+            <li>マイデッキの「💾 全デッキをバックアップ／復元」から使えます</li>
+            <li><b className="text-gray-300">バックアップ</b>：全デッキ・フォルダ・カードを1つのファイルに保存します。出てきたファイルは「ファイル」アプリやメモ等に保管してください</li>
+            <li><b className="text-gray-300">復元</b>：保存したファイルを選ぶだけで、今あるデッキに追加で復元されます（同じデッキは自動でスキップ）</li>
+            <li>機種変更やデータ消失に備えて、こまめなバックアップがおすすめです</li>
+            <li>Safariの「ホーム画面に追加」でアプリ化すると、データが消えにくくなります</li>
+          </ul>
         </section>
 
         <section>
@@ -108,12 +120,23 @@ export function Help() {
               <div className="font-bold text-gray-300">Q. SPマスって何？</div>
               <div>A. カードを置くとSPポイントが溜まる特殊なマスです。一定数溜まるとSA（スペシャルアタック）が使えます。</div>
             </div>
+            <div>
+              <div className="font-bold text-gray-300">Q. デッキが全部消えてしまった</div>
+              <div>A. スマホのブラウザは、しばらく開かないと保存データを自動で消すことがあります。バックアップがあれば「💾 全デッキをバックアップ／復元」の「復元」で戻せます。今後はこまめにバックアップしておくと安心です。</div>
+            </div>
           </div>
         </section>
 
         <section>
           <h2 className="text-base font-bold text-orange-400 mb-2">更新履歴</h2>
           <div className="space-y-3 text-xs text-gray-400">
+            <div>
+              <div className="font-bold text-gray-300 mb-1">2026/08/20</div>
+              <ul className="space-y-1 list-disc list-inside text-gray-400">
+                <li>全デッキを1つのファイルにまとめてバックアップ／復元できる機能を追加しました</li>
+                <li>データ消失に備えた注意書きを表示するようにしました</li>
+              </ul>
+            </div>
             <div>
               <div className="font-bold text-gray-300 mb-1">2026/06/23</div>
               <ul className="space-y-1 list-disc list-inside text-gray-400">
