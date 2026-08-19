@@ -263,6 +263,7 @@ interface AppStore {
   deleteDeck: (id: string) => void;
   setCurrentDeck: (deck: Deck | null) => void;
   newDeck: () => void;
+  importBackup: (data: { decks?: Deck[]; folders?: DeckFolder[]; cards?: Card[] }) => { decks: number; folders: number; cards: number };
 
   folders: DeckFolder[];
   saveFolder: (folder: DeckFolder) => void;
@@ -333,6 +334,42 @@ export const useStore = create<AppStore>((set, get) => ({
       updatedAt: Date.now(),
     };
     set({ currentDeck: deck });
+  },
+  importBackup: (data) => {
+    const s = get();
+    const existingUserDecks = s.decks.filter(d => !PRESET_DECK_IDS.has(d.id));
+    const existingDeckIds = new Set(existingUserDecks.map(d => d.id));
+    const incomingDecks = (data.decks ?? []).filter(
+      d => d && typeof d.id === 'string' && !PRESET_DECK_IDS.has(d.id) && !existingDeckIds.has(d.id)
+    );
+    let mergedDecks = [...existingUserDecks, ...incomingDecks];
+    if (mergedDecks.length > 64) mergedDecks = mergedDecks.slice(mergedDecks.length - 64);
+
+    const existingFolderIds = new Set(s.folders.map(f => f.id));
+    const incomingFolders = (data.folders ?? []).filter(
+      f => f && typeof f.id === 'string' && !existingFolderIds.has(f.id)
+    );
+    const mergedFolders = [...s.folders, ...incomingFolders];
+
+    const existingCardIds = new Set(s.cards.map(c => c.id));
+    const incomingCards = (data.cards ?? []).filter(
+      c => c && typeof c.id === 'string' && !existingCardIds.has(c.id)
+    );
+    const mergedCards = [...s.cards, ...incomingCards];
+
+    try {
+      localStorage.setItem(DECKS_KEY, JSON.stringify(mergedDecks));
+      saveFoldersToDB(mergedFolders);
+      localStorage.setItem(CARDS_KEY, JSON.stringify(mergedCards));
+    } catch (e) {
+      console.warn('importBackup save failed:', e);
+    }
+    set({
+      decks: [FULL_DECK, ...mergedDecks, ...PRESET_DECKS],
+      folders: mergedFolders,
+      cards: mergedCards,
+    });
+    return { decks: incomingDecks.length, folders: incomingFolders.length, cards: incomingCards.length };
   },
 
   folders: loadFolders(),

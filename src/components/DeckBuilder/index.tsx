@@ -36,7 +36,7 @@ type SlotSnap = { main: (string | null)[]; reserve: (string | null)[] };
 
 export function DeckBuilder() {
   const {
-    cards, decks, currentDeck, saveDeck, deleteDeck, setCurrentDeck, newDeck,
+    cards, decks, currentDeck, saveDeck, deleteDeck, setCurrentDeck, newDeck, importBackup,
     folders, saveFolder, deleteFolder, moveDeckToFolder, reorderRootDecks, toggleFolderOpen,
   } = useStore();
   const isLandscape = useIsLandscape();
@@ -112,6 +112,9 @@ export function DeckBuilder() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [showBackupPanel, setShowBackupPanel] = useState(false);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
 
   // Touch long-press for card-slot drag
   const slotContainerRef = useRef<HTMLDivElement>(null);
@@ -497,6 +500,61 @@ export function DeckBuilder() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  }
+
+  // ── 全デッキ 一括バックアップ／復元 ─────────────────────────────────────────
+  function handleFullBackup() {
+    const userDecksOnly = decks.filter(d => d.id !== 'all' && !isSampleDeck(d.id));
+    const backup = {
+      app: 'nawabattler',
+      type: 'backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      decks: userDecksOnly,
+      folders,
+      cards,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    a.href = url;
+    a.download = `nawabattler_backup_${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setBackupMsg(`マイデッキ ${userDecksOnly.length}個をバックアップしました`);
+  }
+
+  function handleRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBackupMsg(null);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const data = JSON.parse(ev.target?.result as string);
+        if (!data || (!Array.isArray(data.decks) && !Array.isArray(data.folders) && !Array.isArray(data.cards))) {
+          throw new Error('バックアップファイルではないようです');
+        }
+        const r = importBackup({
+          decks: Array.isArray(data.decks) ? data.decks : [],
+          folders: Array.isArray(data.folders) ? data.folders : [],
+          cards: Array.isArray(data.cards) ? data.cards : [],
+        });
+        const parts: string[] = [];
+        if (r.decks > 0) parts.push(`デッキ${r.decks}個`);
+        if (r.folders > 0) parts.push(`フォルダ${r.folders}個`);
+        if (r.cards > 0) parts.push(`カード${r.cards}枚`);
+        setBackupMsg(parts.length ? `${parts.join('・')}を復元しました` : 'すべて既に存在するため、追加はありませんでした');
+      } catch (err) {
+        setBackupMsg(`復元に失敗しました：${err instanceof Error ? err.message : '不明なエラー'}`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   }
 
   function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -923,6 +981,48 @@ export function DeckBuilder() {
               </div>
             );
           })}
+
+          {/* ── バックアップ／復元（データ消失対策） ───────────────────────────── */}
+          <div className="mt-1.5 pt-1.5 border-t border-gray-700">
+            <div className="mb-1.5 text-[11px] leading-relaxed text-amber-300 bg-amber-950/60 border border-amber-800 rounded px-2 py-1.5">
+              ⚠️ スマホ（iOSなど）は、しばらく開かないと保存データを消すことがあります。大切なデッキは<b>定期的にバックアップ</b>してください。
+            </div>
+            <button type="button" style={tap}
+              onClick={() => { setShowBackupPanel(v => !v); setShowExportPanel(false); setShowImportPanel(false); setBackupMsg(null); }}
+              className={`w-full text-xs py-1 px-2 rounded border select-none transition-colors ${
+                showBackupPanel
+                  ? 'bg-emerald-800 border-emerald-500 text-emerald-200'
+                  : 'bg-gray-800 active:bg-gray-700 border-gray-600 text-gray-300'
+              }`}>
+              💾 全デッキをバックアップ／復元
+            </button>
+            {showBackupPanel && (
+              <div className="mt-1.5 p-2 bg-gray-800 border border-emerald-700 rounded">
+                <p className="text-xs text-gray-400 mb-2 leading-relaxed">
+                  マイデッキ全部を1つのファイルに保存します。<br />
+                  機種変更やデータ消失に備えて、ファイルアプリ等に保存を。<br />
+                  「復元」は今あるデッキに追加されます（重複は自動でスキップ）。
+                </p>
+                <input ref={backupInputRef} type="file" accept=".json" onChange={handleRestoreFile} className="hidden" />
+                <div className="flex gap-1.5">
+                  <button type="button" style={tap} onClick={handleFullBackup}
+                    className="flex-1 py-1.5 bg-emerald-700 active:bg-emerald-600 text-white rounded text-xs font-bold select-none">
+                    💾 バックアップ
+                  </button>
+                  <button type="button" style={tap}
+                    onClick={() => { setBackupMsg(null); backupInputRef.current?.click(); }}
+                    className="flex-1 py-1.5 bg-blue-700 active:bg-blue-600 text-white rounded text-xs font-bold select-none">
+                    ↩️ 復元
+                  </button>
+                </div>
+                {backupMsg && (
+                  <div className="mt-1.5 text-xs text-emerald-300 bg-emerald-950 border border-emerald-700 rounded px-2 py-1">
+                    {backupMsg}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* ── デッキ送受信 ───────────────────────────────────────────────────── */}
           <div className="mt-1.5 pt-1.5 border-t border-gray-700">
