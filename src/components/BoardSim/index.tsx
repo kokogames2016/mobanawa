@@ -104,10 +104,14 @@ const CELL_COLORS: Record<CellState, string> = {
   blocked: '#999999',
 };
 
-// 配置カードの外縁を色分けするパレット（配置順に割り当て、13枚目は先頭の色に戻る）
+// 配置カードの外縁を色分けするパレット（補色を交互に並べた高彩度6色。配置順に割り当て、7枚目は先頭色に戻る）
 const CARD_EDGE_COLORS = [
-  '#FF3B30', '#FF9500', '#FFEB3B', '#76FF03', '#00E676', '#1DE9B6',
-  '#00B0FF', '#2962FF', '#7C4DFF', '#E040FB', '#FF4081', '#FFFFFF',
+  '#FF1744', // 赤
+  '#00E5FF', // シアン（赤の補色）
+  '#FFEA00', // 黄
+  '#2979FF', // 青（黄の補色）
+  '#00E676', // 緑
+  '#FF00E5', // マゼンタ（緑の補色）
 ];
 
 type Rotation = 0 | 90 | 180 | 270;
@@ -693,8 +697,8 @@ export function BoardSim() {
         }
       }
       const isPaint = (s: CellState) => s === 'p1' || s === 'p2' || s === 'p1_sp' || s === 'p2_sp';
-      const inset = Math.max(1, cellSize * 0.16);
-      const lw = Math.max(1.6, cellSize * 0.2);
+      const inset = Math.max(0.75, cellSize * 0.12);
+      const lw = Math.max(1.2, cellSize * 0.12);
       ctx.lineCap = 'round';
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -711,8 +715,8 @@ export function BoardSim() {
           if (sides.length === 0) continue;
           // 下地がどの色でも見えるよう、黒縁→カラー線の2段描き
           for (const pass of [0, 1] as const) {
-            ctx.strokeStyle = pass === 0 ? 'rgba(0,0,0,0.85)' : CARD_EDGE_COLORS[i % CARD_EDGE_COLORS.length];
-            ctx.lineWidth = pass === 0 ? lw + 1.5 : lw;
+            ctx.strokeStyle = pass === 0 ? 'rgba(0,0,0,0.8)' : CARD_EDGE_COLORS[i % CARD_EDGE_COLORS.length];
+            ctx.lineWidth = pass === 0 ? lw + 0.8 : lw;
             ctx.beginPath();
             for (const [ax1, ay1, ax2, ay2] of sides) { ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2); }
             ctx.stroke();
