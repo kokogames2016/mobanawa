@@ -104,6 +104,12 @@ const CELL_COLORS: Record<CellState, string> = {
   blocked: '#999999',
 };
 
+// 配置カードの外縁を色分けするパレット（配置順に割り当て、13枚目は先頭の色に戻る）
+const CARD_EDGE_COLORS = [
+  '#FF3B30', '#FF9500', '#FFEB3B', '#76FF03', '#00E676', '#1DE9B6',
+  '#00B0FF', '#2962FF', '#7C4DFF', '#E040FB', '#FF4081', '#FFFFFF',
+];
+
 type Rotation = 0 | 90 | 180 | 270;
 
 interface BoardSimState {
@@ -159,6 +165,8 @@ export function BoardSim() {
   const [p2SAMode, setP2SAMode] = useState(false);
   const [p2Enabled, setP2Enabled] = useState<boolean>(() => loadBoardSave()?.p2Enabled ?? false);
   const [freePlacement, setFreePlacement] = useState<boolean>(() => loadBoardSave()?.freePlacement ?? false);
+  // 配置カードの外縁を配置順に色分け表示するか（ピッタリ置いた時にどれがどのカードか分かるように）
+  const [showCardEdges, setShowCardEdges] = useState<boolean>(false);
   // Card IDs that belong to the selected deck (for visual grouping in hand)
   const [p1DeckCardIds, setP1DeckCardIds] = useState<string[]>(() => loadBoardSave()?.p1DeckCardIds ?? []);
   const [p2DeckCardIds, setP2DeckCardIds] = useState<string[]>(() => loadBoardSave()?.p2DeckCardIds ?? []);
@@ -662,6 +670,57 @@ export function BoardSim() {
       }
     }
 
+    // Draw placed-card colored edges（配置カードの外縁を配置順に色分け）
+    if (showCardEdges && gameState.history.length > 0) {
+      const owner: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+      let pIdx = 0;
+      for (const rec of gameState.history) {
+        for (const act of [rec.p1Action, rec.p2Action]) {
+          if (act === 'pass') continue;
+          const pa = act as PlaceAction;
+          const pc = getCard(pa.cardId);
+          if (!pc?.shape) { pIdx++; continue; }
+          const rot = rotateShape(pc.shape, pa.rotation);
+          for (let r = 0; r < rot.length; r++) {
+            for (let c = 0; c < rot[r].length; c++) {
+              if (!rot[r][c]) continue;
+              const gx = pa.x + c, gy = pa.y + r;
+              if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
+              owner[gy][gx] = pIdx; // 後から置いたカードが上（既存を上書き）
+            }
+          }
+          pIdx++;
+        }
+      }
+      const isPaint = (s: CellState) => s === 'p1' || s === 'p2' || s === 'p1_sp' || s === 'p2_sp';
+      const inset = Math.max(1, cellSize * 0.16);
+      const lw = Math.max(1.6, cellSize * 0.2);
+      ctx.lineCap = 'round';
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = owner[r][c];
+          if (i < 0 || !isPaint(grid[r][c])) continue;
+          const x0 = c * cellSize, y0 = r * cellSize;
+          const same = (rr: number, cc: number) =>
+            rr >= 0 && cc >= 0 && rr < rows && cc < cols && owner[rr][cc] === i && isPaint(grid[rr][cc]);
+          const sides: [number, number, number, number][] = [];
+          if (!same(r, c - 1)) sides.push([x0 + inset, y0 + inset, x0 + inset, y0 + cellSize - inset]);
+          if (!same(r, c + 1)) sides.push([x0 + cellSize - inset, y0 + inset, x0 + cellSize - inset, y0 + cellSize - inset]);
+          if (!same(r - 1, c)) sides.push([x0 + inset, y0 + inset, x0 + cellSize - inset, y0 + inset]);
+          if (!same(r + 1, c)) sides.push([x0 + inset, y0 + cellSize - inset, x0 + cellSize - inset, y0 + cellSize - inset]);
+          if (sides.length === 0) continue;
+          // 下地がどの色でも見えるよう、黒縁→カラー線の2段描き
+          for (const pass of [0, 1] as const) {
+            ctx.strokeStyle = pass === 0 ? 'rgba(0,0,0,0.85)' : CARD_EDGE_COLORS[i % CARD_EDGE_COLORS.length];
+            ctx.lineWidth = pass === 0 ? lw + 1.5 : lw;
+            ctx.beginPath();
+            for (const [ax1, ay1, ax2, ay2] of sides) { ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2); }
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
     // Draw hover preview (use pendingPlacement if active, else hoverPos)
     const player = activePlayer;
     const selectedCard = player === 'p1' ? p1SelectedCard : p2SelectedCard;
@@ -741,7 +800,7 @@ export function BoardSim() {
         ctx.strokeRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2);
       }
     }
-  }, [gameState, hoverPos, p1SelectedCard, p2SelectedCard, p1Rotation, p2Rotation, activePlayer, cellSize, stage, p1SAMode, p2SAMode, pendingPlacement, freePlacement]);
+  }, [gameState, hoverPos, p1SelectedCard, p2SelectedCard, p1Rotation, p2Rotation, activePlayer, cellSize, stage, p1SAMode, p2SAMode, pendingPlacement, freePlacement, showCardEdges]);
 
   const counts = gameState ? countCells(gameState.grid) : null;
   // アクティベートされた SP セル（SP カウント用）
@@ -1333,6 +1392,13 @@ export function BoardSim() {
                   </button>
                   フリー
                 </label>
+                <label className="flex items-center gap-1 text-gray-400">
+                  <button onClick={()=>setShowCardEdges(v=>!v)}
+                    className={`relative inline-flex w-7 h-4 rounded-full transition-colors ${showCardEdges?'bg-green-500':'bg-gray-600'} cursor-pointer`}>
+                    <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${showCardEdges?'translate-x-3':'translate-x-0.5'}`}/>
+                  </button>
+                  枠色
+                </label>
               </div>
               {/* SP表示 */}
               {(availableSP.p1>0||availableSP.p2>0) && (
@@ -1434,6 +1500,20 @@ export function BoardSim() {
             className={`relative inline-flex w-10 h-5 rounded-full transition-colors duration-200 ${freePlacement ? 'bg-orange-500' : 'bg-gray-600'} cursor-pointer`}
           >
             <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${freePlacement ? 'translate-x-5' : 'translate-x-0.5'}`} />
+          </button>
+        </div>
+
+        {/* カード枠を色分け toggle */}
+        <div className="flex items-center justify-between py-1">
+          <div>
+            <label className="text-xs text-gray-400 block">カード枠を色分け</label>
+            <span className="text-xs text-gray-600">配置した順に外枠の色を変える</span>
+          </div>
+          <button
+            onClick={() => setShowCardEdges(v => !v)}
+            className={`relative inline-flex w-10 h-5 rounded-full transition-colors duration-200 ${showCardEdges ? 'bg-green-500' : 'bg-gray-600'} cursor-pointer`}
+          >
+            <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${showCardEdges ? 'translate-x-5' : 'translate-x-0.5'}`} />
           </button>
         </div>
 
