@@ -30,6 +30,7 @@ const tap: React.CSSProperties = {
 
 const MY_DECK_SECTION_KEY     = 'nawabattler_mydecksection_open';
 const SAMPLE_DECK_SECTION_KEY = 'nawabattler_sampledecksection_open';
+const BACKUP_NOTICE_DISMISSED_KEY = 'nawabattler_backup_notice_dismissed';
 
 // Snapshot type for undo/redo (main + reserve) — sparse: null = empty slot
 type SlotSnap = { main: (string | null)[]; reserve: (string | null)[] };
@@ -113,6 +114,15 @@ export function DeckBuilder() {
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [showBackupPanel, setShowBackupPanel] = useState(false);
+  const [showBackupNotice, setShowBackupNotice] = useState(() => {
+    try { return localStorage.getItem(BACKUP_NOTICE_DISMISSED_KEY) !== 'true'; }
+    catch { return true; }
+  });
+
+  function dismissBackupNotice() {
+    setShowBackupNotice(false);
+    try { localStorage.setItem(BACKUP_NOTICE_DISMISSED_KEY, 'true'); } catch { /* Still hide for this view if storage is unavailable. */ }
+  }
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
@@ -814,38 +824,44 @@ export function DeckBuilder() {
 
   const deckFormBar = (
     <form onSubmit={e => { e.preventDefault(); handleSave(); }}
-      className="flex-shrink-0 bg-gray-900 border-b border-gray-700 px-2 py-2 flex items-center gap-1.5">
+      className="flex-shrink-0 bg-gray-900 border-b border-gray-700 px-2 py-2 flex flex-wrap items-center gap-1.5">
       {folderLabel && (
         <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 font-bold leading-tight ${folderLabel.cls}`}>
           {folderLabel.text}
         </span>
       )}
       <input type="text" value={deckName} onChange={e => setDeckName(e.target.value)} placeholder="デッキ名"
-        className="flex-1 min-w-0 px-2 py-1.5 bg-gray-800 border border-gray-600 rounded text-sm text-white font-bold" />
-      {/* Card count: main / reserve */}
-      <span className={`text-xs font-bold shrink-0 tabular-nums text-center ${incomplete ? 'text-yellow-400' : 'text-green-400'}`}>
-        {mainIds.length}/15
-        {reserveIds.length > 0 && <span className="text-gray-400 text-xs ml-0.5">+{reserveIds.length}</span>}
-      </span>
-      {/* Undo / Redo */}
-      <button type="button" style={tap} onClick={handleUndo} disabled={undoStack.length === 0}
-        title="元に戻す (Undo)"
-        className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 disabled:opacity-30 text-white rounded text-xs shrink-0 select-none">↩</button>
-      <button type="button" style={tap} onClick={handleRedo} disabled={redoStack.length === 0}
-        title="やり直し (Redo)"
-        className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 disabled:opacity-30 text-white rounded text-xs shrink-0 select-none">↪</button>
-      <button type="submit" style={tap}
-        className={`px-2 py-1.5 rounded text-xs font-bold shrink-0 transition-colors select-none whitespace-nowrap ${
-          saveFlash ? 'bg-green-600 text-white' :
-          isPreset ? 'bg-blue-700 active:bg-blue-500 text-white' :
-          'bg-orange-600 active:bg-orange-400 text-white'
-        }`}>
-        {saveFlash ? '✓保存' : isPreset ? 'マイに保存' : '保存'}
-      </button>
-      <button type="button" style={tap} onClick={() => { newDeck(); setDeckName('新しいデッキ'); setUndoStack([]); setRedoStack([]); }}
-        className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 text-white rounded text-xs shrink-0 select-none">新規</button>
-      <button type="button" style={tap} onClick={resetDeck} disabled={totalCards === 0}
-        className="px-2 py-1.5 bg-gray-800 active:bg-red-900 text-red-400 rounded text-xs shrink-0 select-none disabled:opacity-30">CLR</button>
+        aria-label="デッキ名" enterKeyHint="done"
+        onKeyDown={e => {
+          if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) e.preventDefault();
+        }}
+        className="flex-1 min-w-28 px-2 py-1.5 bg-gray-800 border border-gray-600 rounded text-base text-white font-bold" />
+      <div className="ml-auto flex items-center gap-1.5">
+        {/* Card count: main / reserve */}
+        <span className={`text-xs font-bold shrink-0 tabular-nums text-center ${incomplete ? 'text-yellow-400' : 'text-green-400'}`}>
+          {mainIds.length}/15
+          {reserveIds.length > 0 && <span className="text-gray-400 text-xs ml-0.5">+{reserveIds.length}</span>}
+        </span>
+        {/* Undo / Redo */}
+        <button type="button" style={tap} onClick={handleUndo} disabled={undoStack.length === 0}
+          title="元に戻す (Undo)"
+          className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 disabled:opacity-30 text-white rounded text-xs shrink-0 select-none">↩</button>
+        <button type="button" style={tap} onClick={handleRedo} disabled={redoStack.length === 0}
+          title="やり直し (Redo)"
+          className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 disabled:opacity-30 text-white rounded text-xs shrink-0 select-none">↪</button>
+        <button type="submit" style={tap}
+          className={`px-2 py-1.5 rounded text-xs font-bold shrink-0 transition-colors select-none whitespace-nowrap ${
+            saveFlash ? 'bg-green-600 text-white' :
+            isPreset ? 'bg-blue-700 active:bg-blue-500 text-white' :
+            'bg-orange-600 active:bg-orange-400 text-white'
+          }`}>
+          {saveFlash ? '✓保存' : isPreset ? 'マイに保存' : '保存'}
+        </button>
+        <button type="button" style={tap} onClick={() => { newDeck(); setDeckName('新しいデッキ'); setUndoStack([]); setRedoStack([]); }}
+          className="px-2 py-1.5 bg-gray-700 active:bg-gray-500 text-white rounded text-xs shrink-0 select-none">新規</button>
+        <button type="button" style={tap} onClick={resetDeck} disabled={totalCards === 0}
+          className="px-2 py-1.5 bg-gray-800 active:bg-red-900 text-red-400 rounded text-xs shrink-0 select-none disabled:opacity-30">CLR</button>
+      </div>
     </form>
   );
 
@@ -984,9 +1000,17 @@ export function DeckBuilder() {
 
           {/* ── バックアップ／復元（データ消失対策） ───────────────────────────── */}
           <div className="mt-1.5 pt-1.5 border-t border-gray-700">
-            <div className="mb-1.5 text-[11px] leading-relaxed text-amber-300 bg-amber-950/60 border border-amber-800 rounded px-2 py-1.5">
-              ⚠️ スマホ（iOSなど）は、しばらく開かないと保存データを消すことがあります。大切なデッキは<b>定期的にバックアップ</b>してください。
-            </div>
+            {showBackupNotice && (
+              <div className="mb-1.5 flex items-center gap-2 text-[11px] leading-relaxed text-amber-300 bg-amber-950/60 border border-amber-800 rounded pl-2 pr-1 py-1">
+                <p className="flex-1 min-w-0">
+                  ⚠️ スマホ（iOSなど）は、しばらく開かないと保存データを消すことがあります。大切なデッキは<b>定期的にバックアップ</b>してください。
+                </p>
+                <button type="button" style={tap} onClick={dismissBackupNotice} aria-label="バックアップの注意書きを閉じる"
+                  className="min-h-11 shrink-0 rounded px-2 font-bold text-amber-200 hover:bg-amber-900 focus-visible:outline focus-visible:outline-amber-200">
+                  閉じる
+                </button>
+              </div>
+            )}
             <button type="button" style={tap}
               onClick={() => { setShowBackupPanel(v => !v); setShowExportPanel(false); setShowImportPanel(false); setBackupMsg(null); }}
               className={`w-full text-xs py-1 px-2 rounded border select-none transition-colors ${
@@ -1266,32 +1290,20 @@ export function DeckBuilder() {
     </div>
   );
 
-  // ─── Landscape layout (2カラム) ───────────────────────────────────────────────
-  if (isLandscape) {
-    return (
-      <div className="flex flex-row bg-gray-950" style={{ height: '100%' }}>
-        {/* 左カラム：デッキ一覧・作成中デッキ */}
-        <div className="flex flex-col overflow-y-auto border-r border-gray-700" style={{ width: '50%' }}>
-          {deckFormBar}
-          {myDeckList}
-          {sampleDeckList}
-          {selectedDeckSlots}
-        </div>
-        {/* 右カラム：カード一覧＋ソートタブ */}
-        <div className="flex flex-col overflow-hidden" style={{ width: '50%' }}>
-          {cardGrid}
-        </div>
-      </div>
-    );
-  }
-
+  // Keep the same input mounted when a mobile keyboard or screen rotation changes the layout.
   return (
-    <div className="flex flex-col bg-gray-950" style={{ height: '100%' }}>
-      {deckFormBar}
-      {myDeckList}
-      {sampleDeckList}
-      {selectedDeckSlots}
-      {cardGrid}
+    <div className={`flex h-full bg-gray-950 ${isLandscape ? 'flex-row' : 'flex-col'}`}>
+      <div className={`flex min-h-0 flex-col overflow-y-auto ${
+        isLandscape ? 'w-1/2 border-r border-gray-700' : 'max-h-[65%] w-full shrink-0'
+      }`}>
+        {deckFormBar}
+        {myDeckList}
+        {sampleDeckList}
+        {selectedDeckSlots}
+      </div>
+      <div className={`flex min-h-0 flex-col overflow-hidden ${isLandscape ? 'w-1/2' : 'flex-1'}`}>
+        {cardGrid}
+      </div>
     </div>
   );
 }
