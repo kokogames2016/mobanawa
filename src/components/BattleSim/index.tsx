@@ -138,6 +138,7 @@ export function BattleSim() {
   const [hover,     setHover]     = useState<{ x: number; y: number } | null>(null);
   const [cellSize,     setCellSize]     = useState(10);
   const [handCellSize, setHandCellSize] = useState(3);
+  const [isPanningBoard, setIsPanningBoard] = useState(false);
 
   // フルデッキ（ドロー順を隠すために全15枚を保持）
   const [p1FullDeck, setP1FullDeck] = useState<string[]>([]);
@@ -302,6 +303,7 @@ export function BattleSim() {
     setP1Rot(0); setP2Rot(0);
     setP1SAMode(false); setP2SAMode(false);
     setPending(null); setHover(null);
+    setIsPanningBoard(false);
     setReshuffled(false);
     setShowExitConfirm(false);
     setTrashMode(null);
@@ -921,7 +923,7 @@ export function BattleSim() {
       }
     }
   }, [grid, animDisplayGrid, hover, pending, p1Sel, p2Sel, p1Rot, p2Rot, p1SAMode, p2SAMode,
-      waitFor, cellSize, stage, screen, cardMap]);
+      waitFor, cellSize, stage, screen, cardMap, isLandscape]);
 
   // ── 結果画面：最終盤面描画 ───────────────────────────────────────────────
   useEffect(() => {
@@ -948,7 +950,7 @@ export function BattleSim() {
 
   // ── キャンバス操作 ────────────────────────────────────────────────────────
   function handleCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!canvasRef.current || screen !== 'battle') return;
+    if (!canvasRef.current || screen !== 'battle' || isPanningBoard) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const gx = Math.floor((e.clientX - rect.left) / cellSize);
     const gy = Math.floor((e.clientY - rect.top)  / cellSize);
@@ -956,6 +958,7 @@ export function BattleSim() {
   }
 
   function handleCanvasTouchStart(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (isPanningBoard) return;
     e.preventDefault();
     if (!canvasRef.current) return;
     const touch = e.touches[0];
@@ -967,6 +970,7 @@ export function BattleSim() {
   }
 
   function handleCanvasTouchMove(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (isPanningBoard) return;
     e.preventDefault();
     if (!canvasRef.current) return;
     const touch = e.touches[0];
@@ -978,6 +982,7 @@ export function BattleSim() {
   }
 
   function handleCanvasTouchEnd(e: React.TouchEvent<HTMLCanvasElement>) {
+    if (isPanningBoard) return;
     e.preventDefault();
     if (!lastTouchRef.current) return;
     const { x: gx, y: gy } = lastTouchRef.current;
@@ -987,7 +992,7 @@ export function BattleSim() {
   }
 
   function handleCanvasMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!canvasRef.current) return;
+    if (!canvasRef.current || isPanningBoard) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const gx = Math.floor((e.clientX - rect.left) / cellSize);
     const gy = Math.floor((e.clientY - rect.top)  / cellSize);
@@ -1303,9 +1308,10 @@ export function BattleSim() {
         {/* 最終盤面 */}
         <div className="mb-3">
           <div className="text-xs text-gray-500 mb-1 text-center">最終盤面</div>
-          <div className="overflow-x-auto flex justify-center">
+          <div className="overflow-x-auto flex">
             <canvas
               ref={resultCanvasRef}
+              className="mx-auto shrink-0"
               style={{ imageRendering: 'pixelated', display: 'block', border: '1px solid #444' }}
             />
           </div>
@@ -1422,13 +1428,22 @@ export function BattleSim() {
       {/* サイズスライダー行 */}
       <div className="flex items-center gap-3 px-2 py-0.5 border-t border-gray-800">
         <span className="text-gray-600 shrink-0" style={{ fontSize: '9px' }}>ステージ</span>
-        <input type="range" min={6} max={18} value={cellSize}
+        <input type="range" aria-label="ステージサイズ" min={6} max={18} value={cellSize}
           onChange={e => setCellSize(Number(e.target.value))}
-          className="flex-1 h-1 accent-orange-500" style={{ touchAction: 'none' }} />
+          className="flex-1 min-w-0 h-1 accent-orange-500" style={{ touchAction: 'none' }} />
         <span className="text-gray-600 shrink-0" style={{ fontSize: '9px' }}>手札</span>
-        <input type="range" min={2} max={5} value={handCellSize}
+        <input type="range" aria-label="手札サイズ" min={2} max={5} value={handCellSize}
           onChange={e => setHandCellSize(Number(e.target.value))}
-          className="flex-1 h-1 accent-blue-500" style={{ touchAction: 'none' }} />
+          className="flex-1 min-w-0 h-1 accent-blue-500" style={{ touchAction: 'none' }} />
+        <button type="button" aria-pressed={isPanningBoard}
+          onClick={() => {
+            lastTouchRef.current = null;
+            setHover(null);
+            setIsPanningBoard(value => !value);
+          }}
+          className={`shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-xs ${isPanningBoard ? 'bg-orange-700 text-white' : 'bg-gray-700 text-gray-200'}`}
+          style={tap}
+        >盤面移動</button>
       </div>
       {/* SP行 */}
       <div className="flex items-center gap-3 px-2 py-0.5 border-t border-gray-800 flex-wrap">
@@ -1577,17 +1592,19 @@ export function BattleSim() {
   })();
 
   const canvasArea = (
-    <div className="flex-1 overflow-auto flex items-start justify-center p-1"
+    <div className="flex-1 min-w-0 min-h-0 overflow-auto overscroll-contain flex items-start p-1"
       onMouseLeave={() => setHover(null)}>
-      <div style={{ display:'flex', flexDirection:'row', alignItems:'flex-start' }}>
-      <div style={{ position:'relative', display:'inline-block' }}>
+      {/* 収まるときは中央寄せ、はみ出すときは左端からスクロールできる。 */}
+      <div className="mx-auto flex shrink-0 items-start">
+      <div className="relative shrink-0">
         <canvas ref={canvasRef}
           onClick={handleCanvasClick}
           onMouseMove={handleCanvasMouseMove}
           onTouchStart={handleCanvasTouchStart}
           onTouchMove={handleCanvasTouchMove}
           onTouchEnd={handleCanvasTouchEnd}
-          className="cursor-crosshair border border-gray-700 touch-none"
+          onTouchCancel={() => { lastTouchRef.current = null; setHover(null); }}
+          className={`border border-gray-700 ${isPanningBoard ? 'cursor-grab touch-auto' : 'cursor-crosshair touch-none'}`}
           style={{ imageRendering:'pixelated', display:'block' }}
         />
         {/* 活性化SPマス フレームオーバーレイ（カード配置中は非表示にしてタイミングを分離） */}
@@ -1825,7 +1842,7 @@ export function BattleSim() {
       {/* ステージ + 操作（配置済みサイドバー含む） */}
       <div className="flex flex-shrink-0 overflow-hidden" style={{ maxHeight: '50vh' }}>
         {placedSidebar}
-        <div className="flex flex-1 min-w-0 overflow-auto">
+        <div className="flex flex-1 min-w-0 min-h-0 overflow-hidden">
           {canvasArea}
           {renderControls(waitFor === 'p1')}
         </div>

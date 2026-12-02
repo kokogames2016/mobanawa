@@ -131,7 +131,10 @@ interface BoardSimState {
 }
 
 export function BoardSim() {
-  const { cards, decks, folders, p1DeckId, p2DeckId, setP1DeckId, setP2DeckId } = useStore();
+  const { cards, decks, folders } = useStore();
+  // 試し置きのデッキ選択を、この画面の保存データから一貫して復元する。
+  const [p1DeckId, setP1DeckId] = useState<string | null>(() => loadBoardSave()?.p1DeckId ?? null);
+  const [p2DeckId, setP2DeckId] = useState<string | null>(() => loadBoardSave()?.p2DeckId ?? null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const isLandscape = useIsLandscape();
@@ -181,36 +184,6 @@ export function BoardSim() {
   const [showLandscapeSettings, setShowLandscapeSettings] = useState(false);
   const lastTouchRef = useRef<{ x: number; y: number } | null>(null);
   const prevAvailSPRef = useRef<{ p1: number; p2: number }>({ p1: 0, p2: 0 });
-  const didRestoreDeckRef = useRef(false);
-
-  // Restore deck selections from localStorage (one-time on mount)
-  useEffect(() => {
-    if (didRestoreDeckRef.current) return;
-    didRestoreDeckRef.current = true;
-    const s = loadBoardSave();
-    if (!s) return;
-    if (s.p1DeckId !== undefined) setP1DeckId(s.p1DeckId);
-    if (s.p2DeckId !== undefined) setP2DeckId(s.p2DeckId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ゲーム未開始時: デッキ選択またはゲーム終了(gameState→null)でカードID一覧を即時更新
-  const isGameRunning = !!gameState;
-  useEffect(() => {
-    if (isGameRunning) return;
-    const deck = decks.find(d => d.id === p1DeckId);
-    setP1DeckCardIds(deck ? [...deck.cardIds] : []);
-    setP1ReserveCardIds(deck ? (deck.reserveCardIds ?? []) : []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p1DeckId, isGameRunning]);
-
-  useEffect(() => {
-    if (isGameRunning) return;
-    const deck = decks.find(d => d.id === p2DeckId);
-    setP2DeckCardIds(deck ? [...deck.cardIds] : []);
-    setP2ReserveCardIds(deck ? (deck.reserveCardIds ?? []) : []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p2DeckId, isGameRunning]);
 
   // Persist game state whenever it changes
   useEffect(() => {
@@ -248,8 +221,13 @@ export function BoardSim() {
   }, [isLandscape]);
 
   // Deck group filter for 2-step deck selection (folder-aware)
-  const [p1GroupFilter, setP1GroupFilter] = useState<string>('');
-  const [p2GroupFilter, setP2GroupFilter] = useState<string>('');
+  function getSavedDeckGroup(deckId: string | null) {
+    if (!deckId || deckId === 'all' || !decks.some(deck => deck.id === deckId)) return '';
+    if (isSampleDeck(deckId)) return 'sample';
+    return folders.find(folder => folder.deckIds.includes(deckId))?.id ?? 'root';
+  }
+  const [p1GroupFilter, setP1GroupFilter] = useState(() => getSavedDeckGroup(p1DeckId));
+  const [p2GroupFilter, setP2GroupFilter] = useState(() => getSavedDeckGroup(p2DeckId));
 
   // Task 4: hand sort — P1・P2 それぞれ独立して管理
   const [p1SortKey, setP1SortKey] = useState<'id' | 'size' | 'rarity' | 'name'>('id');
@@ -310,8 +288,8 @@ export function BoardSim() {
   }, [gameState, p2Enabled, freePlacement]);
 
   function startGame() {
-    const p1DeckData = decks.find(d => d.id === p1DeckId);
-    const p2DeckData = p2Enabled ? decks.find(d => d.id === p2DeckId) : null;
+    const p1DeckData = getDecksForGroup(p1GroupFilter).find(deck => deck.id === p1DeckId);
+    const p2DeckData = p2Enabled ? getDecksForGroup(p2GroupFilter).find(deck => deck.id === p2DeckId) : null;
 
     // Hand always contains all cards; deck card IDs are tracked separately for visual grouping
     const allCardIds = cards.map(c => c.id);
@@ -359,7 +337,15 @@ export function BoardSim() {
     setP2SAMode(false);
     setActivePlayer('p1');
     prevAvailSPRef.current = { p1: 0, p2: 0 };
-    // p1/p2DeckCardIds・ReserveCardIds は isGameRunning→false により useEffect が自動同期
+    setP1DeckCardIds([]);
+    setP2DeckCardIds([]);
+    setP1ReserveCardIds([]);
+    setP2ReserveCardIds([]);
+    setP1SelectedCard(null);
+    setP2SelectedCard(null);
+    setPendingPlacement(null);
+    setHoverPos(null);
+    lastTouchRef.current = null;
   }
 
   function undo() {
@@ -1246,6 +1232,7 @@ export function BoardSim() {
   const rootUserDecks = userDecks.filter(d => !deckFolderMap.has(d.id));
 
   function getDecksForGroup(group: string): typeof decks {
+    if (group === '') return [];
     if (group === 'sample') return sampleDecks;
     if (group === 'root') return rootUserDecks;
     const folder = folders.find(f => f.id === group);
@@ -1274,7 +1261,7 @@ export function BoardSim() {
           onChange={e => {
             const g = e.target.value;
             setGroupFilter(g);
-            if (g === '') setDeckId(null); // 全カード
+            setDeckId(null); // 切り替え前のグループのデッキを引き継がない
           }}
           disabled={disabled}
           className={selClass}

@@ -131,6 +131,13 @@ export function Help() {
           <h2 className="text-base font-bold text-orange-400 mb-2">更新履歴</h2>
           <div className="space-y-3 text-xs text-gray-400">
             <div>
+              <div className="font-bold text-gray-300 mb-1">2026/12/03</div>
+              <ul className="space-y-1 list-disc list-inside text-gray-400">
+                <li>対戦：ステージ拡大時に盤面の端が見切れる不具合を修正しました。「盤面移動」をオンにすると指でスクロールできます。</li>
+                <li>試し置き：リセット後に「全カード」を選んでも前のデッキや予備カードの枠が残る不具合を修正しました。</li>
+              </ul>
+            </div>
+            <div>
               <div className="font-bold text-gray-300 mb-1">2026/11/26</div>
               <ul className="space-y-1 list-disc list-inside text-gray-400">
                 <li>スマホでデッキ名を変更するとき、キーボードの表示で入力が途切れる不具合を修正しました</li>
